@@ -1,0 +1,3 @@
+project_id            = "my-project-id"
+region                = "europe-west1"
+license_key_secret_id = "projects/my-project-id/secrets/gorules-license-key"
