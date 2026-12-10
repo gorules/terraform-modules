@@ -1,4 +1,6 @@
 locals {
+  database_iam = local.create_brms && var.database.auth == "iam"
+
   # The name Cloud SQL registers for the endpoint in the network's DNS.
   database_host = local.create_brms ? trimsuffix(one([
     for dns in google_sql_database_instance.main[0].dns_names : dns.name
@@ -22,6 +24,14 @@ resource "google_sql_database_instance" "main" {
     disk_size                   = var.database.disk_size_gb
     deletion_protection_enabled = var.database.deletion_protection
     user_labels                 = local.labels
+
+    dynamic "database_flags" {
+      for_each = local.database_iam ? ["on"] : []
+      content {
+        name  = "cloudsql.iam_authentication"
+        value = database_flags.value
+      }
+    }
 
     backup_configuration {
       enabled                        = true
@@ -69,7 +79,7 @@ resource "google_sql_database" "main" {
 }
 
 ephemeral "random_password" "database" {
-  count = local.create_brms ? 1 : 0
+  count = local.create_brms && !local.database_iam ? 1 : 0
 
   length  = 32
   special = false
@@ -79,16 +89,28 @@ ephemeral "random_password" "database" {
 resource "google_sql_user" "brms" {
   count = local.create_brms ? 1 : 0
 
-  project             = var.project_id
-  instance            = google_sql_database_instance.main[0].name
-  name                = "gorules"
-  password_wo         = ephemeral.random_password.database[0].result
-  password_wo_version = var.database.password_version
-  deletion_policy     = "ABANDON"
+  project         = var.project_id
+  instance        = google_sql_database_instance.main[0].name
+  deletion_policy = "ABANDON"
+
+  # With IAM the user is the BRMS service account. It gets the role a password user has by default.
+  name                = local.database_iam ? trimsuffix(google_service_account.brms[0].email, ".gserviceaccount.com") : "gorules"
+  type                = local.database_iam ? "CLOUD_IAM_SERVICE_ACCOUNT" : null
+  database_roles      = local.database_iam ? ["cloudsqlsuperuser"] : null
+  password_wo         = local.database_iam ? null : ephemeral.random_password.database[0].result
+  password_wo_version = local.database_iam ? null : var.database.password_version
+}
+
+resource "google_project_iam_member" "brms_database" {
+  count = local.database_iam ? 1 : 0
+
+  project = var.project_id
+  role    = "roles/cloudsql.instanceUser"
+  member  = google_service_account.brms[0].member
 }
 
 resource "google_secret_manager_secret" "database_password" {
-  count = local.create_brms ? 1 : 0
+  count = local.create_brms && !local.database_iam ? 1 : 0
 
   project   = var.project_id
   secret_id = "${local.name_prefix}-database-password"
@@ -102,7 +124,7 @@ resource "google_secret_manager_secret" "database_password" {
 }
 
 resource "google_secret_manager_secret_version" "database_password" {
-  count = local.create_brms ? 1 : 0
+  count = local.create_brms && !local.database_iam ? 1 : 0
 
   secret                 = google_secret_manager_secret.database_password[0].id
   secret_data_wo         = ephemeral.random_password.database[0].result

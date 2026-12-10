@@ -105,6 +105,50 @@ run "full_stack" {
     condition     = length(google_kms_crypto_key.brms) == 0
     error_message = "No KMS key without gcp-kms."
   }
+
+  assert {
+    condition     = google_sql_user.brms[0].name == "gorules" && length(google_secret_manager_secret.database_password) == 1
+    error_message = "The default database login is a password user."
+  }
+}
+
+run "iam_database" {
+  command = apply
+
+  variables {
+    brms = {
+      license_key_secret_id = "projects/example-project/secrets/gorules-license-key"
+      max_instances         = 4
+    }
+    database = { auth = "iam" }
+  }
+
+  assert {
+    condition     = google_sql_user.brms[0].name == "sa@example-project.iam" && google_sql_user.brms[0].type == "CLOUD_IAM_SERVICE_ACCOUNT"
+    error_message = "The IAM database user is the service account without .gserviceaccount.com."
+  }
+
+  assert {
+    condition     = google_project_iam_member.brms_database[0].role == "roles/cloudsql.instanceUser"
+    error_message = "The service account needs the role that allows IAM logins."
+  }
+
+  assert {
+    condition     = length(google_secret_manager_secret.database_password) == 0
+    error_message = "No database password with IAM."
+  }
+}
+
+run "iam_database_user_too_long" {
+  command = plan
+
+  variables {
+    project_id   = "example-project-with-long-name"
+    project_name = "gorules-rule-engine"
+    database     = { auth = "iam" }
+  }
+
+  expect_failures = [var.database]
 }
 
 run "kms_and_vertex" {

@@ -90,8 +90,19 @@ variable "database" {
     retained_backups    = optional(number, 7)
     deletion_protection = optional(bool, true)
     password_version    = optional(number, 1)
+    auth                = optional(string, "secrets")
   })
   default = {}
+
+  validation {
+    condition     = contains(["secrets", "iam"], var.database.auth)
+    error_message = "database.auth must be secrets or iam."
+  }
+
+  validation {
+    condition     = var.database.auth != "iam" || length("${var.project_name}-${var.environment}-brms@${var.project_id}.iam") <= 63
+    error_message = "database.auth iam needs the database user <project_name>-<environment>-brms@<project_id>.iam to be at most 63 characters."
+  }
 
   validation {
     condition     = contains(["16", "17", "18"], var.database.version)

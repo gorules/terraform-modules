@@ -150,8 +150,13 @@ Both take the same settings, plus the BRMS-only ones marked below.
 | `retained_backups` | `7` | Daily backups to keep. Point-in-time recovery is on. |
 | `deletion_protection` | `true` | Blocks deletion of the instance. |
 | `password_version` | `1` | Raise it to rotate the database password. |
+| `auth` | `secrets` | How BRMS logs in to the database: `secrets` or `iam`. |
 
 Raising `password_version` generates a new password, stores it as a new secret version and restarts BRMS with it.
+
+With `auth = "iam"` BRMS logs in as its service account with short-lived tokens. No database password is created. This needs BRMS 2.2.24 or later.
+
+Choose `auth` when the stack is created. On an existing database the tables belong to the previous user, so BRMS does not start after a switch.
 
 ## Internal services
 
