@@ -165,6 +165,7 @@ module "brms" {
       { name = "DB_SSL_CA", value = base64encode(nonsensitive(google_sql_database_instance.main[0].server_ca_cert[0].cert)) },
       { name = "SECRETS_PROVIDER", value = var.brms.secrets_provider },
     ],
+    local.database_iam ? [{ name = "DB_CREDENTIALS_PROVIDER", value = "gcp-iam" }] : [],
     local.use_kms ? [{ name = "SECRETS_GCP_KMS_KEY_NAME", value = local.kms_key_id }] : [],
     local.ai == null ? [] : concat(
       [
@@ -188,8 +189,8 @@ module "brms" {
     {
       LICENSE_KEY   = var.brms.license_key_secret_id
       COOKIE_SECRET = google_secret_manager_secret.generated["cookie-secret"].id
-      DB_PASSWORD   = google_secret_manager_secret.database_password[0].id
     },
+    local.database_iam ? {} : { DB_PASSWORD = google_secret_manager_secret.database_password[0].id },
     local.use_kms ? {} : { SECRETS_MASTER_KEY = google_secret_manager_secret.generated["secrets-master-key"].id },
     try(local.ai.api_key_secret_id, null) == null ? {} : { LLM_API_KEY = local.ai.api_key_secret_id },
     var.brms.secrets
@@ -199,8 +200,8 @@ module "brms" {
   secret_versions = merge(
     {
       COOKIE_SECRET = google_secret_manager_secret_version.generated["cookie-secret"].version
-      DB_PASSWORD   = google_secret_manager_secret_version.database_password[0].version
     },
+    local.database_iam ? {} : { DB_PASSWORD = google_secret_manager_secret_version.database_password[0].version },
     local.use_kms ? {} : { SECRETS_MASTER_KEY = google_secret_manager_secret_version.generated["secrets-master-key"].version }
   )
 
@@ -209,5 +210,6 @@ module "brms" {
     google_storage_bucket_iam_member.brms,
     google_kms_crypto_key_iam_member.brms,
     google_project_iam_member.brms_vertex,
+    google_project_iam_member.brms_database,
   ]
 }
