@@ -238,23 +238,29 @@ variable "brms" {
 variable "agent" {
   description = "GoRules Agent. Set to null to skip it."
   type = object({
-    image               = optional(string, "docker.io/gorules/agent:latest")
-    cpu                 = optional(number, 1)
-    memory              = optional(string, "1Gi")
-    min_instances       = optional(number, 1)
-    max_instances       = number
-    cpu_target          = optional(number, 60)
-    domain              = optional(string)
-    certificate_id      = optional(string)
-    allowed_cidr_blocks = optional(list(string))
-    env                 = optional(list(object({ name = string, value = string })), [])
-    secrets             = optional(map(string), {})
+    image                = optional(string, "docker.io/gorules/agent:latest")
+    cpu                  = optional(number, 1)
+    memory               = optional(string, "1Gi")
+    min_instances        = optional(number, 1)
+    max_instances        = number
+    cpu_target           = optional(number, 60)
+    domain               = optional(string)
+    certificate_id       = optional(string)
+    allowed_cidr_blocks  = optional(list(string))
+    shared_load_balancer = optional(bool, false)
+    env                  = optional(list(object({ name = string, value = string })), [])
+    secrets              = optional(map(string), {})
   })
   default = null
 
   validation {
-    condition     = var.agent == null || var.agent.domain != null || (var.agent.certificate_id == null && var.agent.allowed_cidr_blocks == null)
-    error_message = "agent.certificate_id and agent.allowed_cidr_blocks need agent.domain."
+    condition     = var.agent == null || var.agent.domain != null || (var.agent.certificate_id == null && var.agent.allowed_cidr_blocks == null && !var.agent.shared_load_balancer)
+    error_message = "agent.certificate_id, agent.allowed_cidr_blocks and agent.shared_load_balancer need agent.domain."
+  }
+
+  validation {
+    condition     = var.agent == null || !var.agent.shared_load_balancer || var.agent.certificate_id == null
+    error_message = "With agent.shared_load_balancer the certificate belongs to the stack that owns the load balancer. Set certificate_id in its attached_agents."
   }
 
   validation {
@@ -265,5 +271,47 @@ variable "agent" {
   validation {
     condition     = var.agent == null || var.agent.certificate_id == null || can(regex("^projects/[^/]+/locations/global/certificates/[^/]+$", var.agent.certificate_id))
     error_message = "agent.certificate_id must be a Certificate Manager ID: projects/<project>/locations/global/certificates/<name>."
+  }
+}
+
+variable "attached_agents" {
+  description = "Agents of other stacks served by this stack's load balancer, keyed by a fixed name."
+  type = map(object({
+    domain             = string
+    backend_service_id = string
+    certificate_id     = optional(string)
+  }))
+  default = {}
+
+  validation {
+    condition     = length(var.attached_agents) == 0 || try(var.brms.domain, null) != null || (try(var.agent.domain, null) != null && !try(var.agent.shared_load_balancer, false))
+    error_message = "attached_agents needs a load balancer in this stack. Set brms.domain or agent.domain."
+  }
+
+  # Keys go into resource names next to agent and brms. Certificate names add 9 characters and stop at 63.
+  validation {
+    condition = alltrue([
+      for name in keys(var.attached_agents) :
+      can(regex("^[a-z][a-z0-9-]*[a-z0-9]$", name)) && !contains(["agent", "brms"], name) && length("${var.project_name}-${var.environment}-${name}") <= 54
+    ])
+    error_message = "attached_agents keys must use lowercase letters, digits and hyphens and can't be agent or brms. <project_name>-<environment>-<key> must be at most 54 characters."
+  }
+
+  validation {
+    condition     = alltrue([for agent in values(var.attached_agents) : can(regex("^projects/${var.project_id}/global/backendServices/[^/]+$", agent.backend_service_id))])
+    error_message = "attached_agents backend_service_id must be a backend service in the project: projects/<project_id>/global/backendServices/<name>."
+  }
+
+  validation {
+    condition     = alltrue([for agent in values(var.attached_agents) : agent.certificate_id == null || can(regex("^projects/[^/]+/locations/global/certificates/[^/]+$", agent.certificate_id))])
+    error_message = "attached_agents certificate_id must be a Certificate Manager ID: projects/<project>/locations/global/certificates/<name>."
+  }
+
+  validation {
+    condition = length(distinct(concat(
+      [for agent in values(var.attached_agents) : agent.domain],
+      compact([try(var.brms.domain, null), try(var.agent.domain, null)])
+    ))) == length(var.attached_agents) + length(compact([try(var.brms.domain, null), try(var.agent.domain, null)]))
+    error_message = "attached_agents domains must be unique and differ from brms.domain and agent.domain."
   }
 }

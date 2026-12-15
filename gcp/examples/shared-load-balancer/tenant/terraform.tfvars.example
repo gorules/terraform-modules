@@ -1,0 +1,4 @@
+project_id   = "my-project-id"
+region       = "europe-west1"
+project_name = "tenant-a"
+domain       = "tenant-a.agent.example.com"
