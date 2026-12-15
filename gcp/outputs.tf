@@ -52,3 +52,8 @@ output "load_balancer_ip" {
   description = "Address to point the custom domains at."
   value       = one(google_compute_global_address.lb[*].address)
 }
+
+output "agent_backend_service_id" {
+  description = "Backend service of the Agent, for attached_agents of the stack it shares a load balancer with."
+  value       = try(google_compute_backend_service.main["agent"].id, null)
+}

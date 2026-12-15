@@ -1,13 +1,24 @@
-# One global load balancer for every service that has a domain.
+# One global load balancer for the services that have a domain and the attached Agents.
 
 locals {
+  # Every service with a domain gets a backend service, also a shared Agent.
   lb_services = {
     for name, config in { agent = var.agent, brms = var.brms } : name => {
-      domain                    = config.domain
       certificate_id            = config.certificate_id
       cidr_blocks               = config.allowed_cidr_blocks
     } if try(config.domain, null) != null
   }
+
+  lb_hosts = merge(
+    {
+      for name, domain in local.lb_domains : name => {
+        domain             = domain
+        backend_service_id = google_compute_backend_service.main[name].id
+        certificate_id     = local.lb_services[name].certificate_id
+      }
+    },
+    var.attached_agents
+  )
 }
 
 # Resources that others point at are created before they are destroyed, so a removed
@@ -108,7 +119,7 @@ resource "google_compute_url_map" "main" {
   default_service = google_compute_backend_service.main[contains(keys(local.lb_services), "brms") ? "brms" : "agent"].id
 
   dynamic "host_rule" {
-    for_each = local.lb_services
+    for_each = local.lb_hosts
     content {
       hosts        = [host_rule.value.domain]
       path_matcher = host_rule.key
@@ -116,16 +127,16 @@ resource "google_compute_url_map" "main" {
   }
 
   dynamic "path_matcher" {
-    for_each = local.lb_services
+    for_each = local.lb_hosts
     content {
       name            = path_matcher.key
-      default_service = google_compute_backend_service.main[path_matcher.key].id
+      default_service = path_matcher.value.backend_service_id
     }
   }
 }
 
 resource "google_certificate_manager_certificate" "main" {
-  for_each = { for name, service in local.lb_services : name => service.domain if service.certificate_id == null }
+  for_each = { for name, host in local.lb_hosts : name => host.domain if host.certificate_id == null }
 
   # The domain is part of the name so a changed domain gets a new certificate first.
   project = var.project_id
@@ -154,7 +165,7 @@ resource "google_certificate_manager_certificate_map" "main" {
 }
 
 resource "google_certificate_manager_certificate_map_entry" "main" {
-  for_each = local.lb_services
+  for_each = local.lb_hosts
 
   project      = var.project_id
   name         = "${local.name_prefix}-${each.key}"

@@ -1,0 +1,10 @@
+project_id = "my-project-id"
+region     = "europe-west1"
+domain     = "agent.example.com"
+
+attached_agents = {
+  tenant-a = {
+    domain             = "tenant-a.agent.example.com"
+    backend_service_id = "projects/my-project-id/global/backendServices/tenant-a-prod-agent"
+  }
+}

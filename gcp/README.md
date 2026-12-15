@@ -48,6 +48,7 @@ flowchart TB
 | Agent only | Agent + bucket | [agent-only](examples/agent-only) |
 | Existing network | Full stack in a VPC network you already have | [existing-network](examples/existing-network) |
 | Multi-environment | One BRMS that publishes to Agents in other projects | [multi-environment](examples/multi-environment) |
+| Shared load balancer | Agents of several stacks behind one load balancer | [shared-load-balancer](examples/shared-load-balancer) |
 
 ## Requirements
 
@@ -120,6 +121,7 @@ To remove everything, first apply with `database.deletion_protection = false` an
 | `database` | `{}` | PostgreSQL settings for BRMS, see below. |
 | `brms` | `null` | BRMS settings, see below. Omit to skip BRMS. |
 | `agent` | `null` | Agent settings, see below. Omit to skip the Agent. |
+| `attached_agents` | `{}` | Agents of other stacks on this stack's load balancer. See [Shared load balancer](#shared-load-balancer). |
 
 ### BRMS and Agent
 
@@ -136,6 +138,7 @@ Both take the same settings, plus the BRMS-only ones marked below.
 | `domain` | none | Custom domain. See [Custom domains](#custom-domains). |
 | `certificate_id` | none | Certificate Manager certificate for `domain`. Omit for a Google-managed certificate. |
 | `allowed_cidr_blocks` | none | Client ranges allowed in. Needs `domain`. Omit to allow everyone. |
+| `shared_load_balancer` | `false` | Agent only. Serves `domain` from the load balancer of another stack. See [Shared load balancer](#shared-load-balancer). |
 | `env` | `[]` | Extra environment variables, `[{ name, value }]`. |
 | `secrets` | `{}` | Extra secret environment variables. See [Secrets](#secrets). |
 | `license_key_secret_id` | required | BRMS only. Secret Manager secret with the GoRules license key. |
@@ -191,6 +194,39 @@ After the apply, add an A record for the domain that points at the `load_balance
 To use your own certificate, upload it to Certificate Manager in the `global` location and set `certificate_id` to `projects/<project>/locations/global/certificates/<name>`.
 
 `allowed_cidr_blocks` limits a domain to the listed client ranges with a Cloud Armor policy. Other clients get a 403. Google's documentation requires the load balancer to be reachable from the internet to issue and renew a managed certificate, so use `certificate_id` with a restricted list.
+
+## Shared load balancer
+
+Agents of several stacks can share one load balancer, for example one stack per tenant. The stack that owns it can be any stack with a `domain`. All stacks must be in the same project.
+
+The other stacks set `shared_load_balancer`:
+
+```hcl
+agent = {
+  # ...
+  domain               = "tenant-a.agent.example.com"
+  shared_load_balancer = true
+}
+```
+
+Such an Agent gets a backend service but no load balancer of its own. As with any domain, its `run.app` address is turned off. `allowed_cidr_blocks` still applies to it. The `agent_backend_service_id` output is its backend service.
+
+The owner routes the domain to it:
+
+```hcl
+attached_agents = {
+  tenant-a = {
+    domain             = "tenant-a.agent.example.com"
+    backend_service_id = "projects/my-project-id/global/backendServices/tenant-a-prod-agent"
+  }
+}
+```
+
+The owner gets a certificate for each attached domain, the same way as for its own. `certificate_id` works there too. Set it for an Agent with `allowed_cidr_blocks`, as described in [Custom domains](#custom-domains).
+
+A new route takes a few minutes to reach the load balancer. Until then the owner's own service answers for the domain, so point the domain at the owner's `load_balancer_ip` after that.
+
+Apply the Agent stack before it is added to `attached_agents`. To remove it, take it out of `attached_agents` and apply the owner first. Google doesn't delete a backend service that a load balancer still uses.
 
 ## Existing network
 
@@ -325,3 +361,4 @@ image = "europe-west1-docker.pkg.dev/my-project-id/gorules/gorules/brms:latest"
 | `kms_key_id` | Cloud KMS key, with `gcp-kms`. |
 | `network_id`, `subnetwork_id` | Network and subnet BRMS uses. |
 | `load_balancer_ip` | Address to point custom domains at. |
+| `agent_backend_service_id` | Backend service of an Agent with a domain, for `attached_agents`. |

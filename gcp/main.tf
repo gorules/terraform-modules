@@ -27,7 +27,8 @@ locals {
       "servicenetworking.googleapis.com",
       "sqladmin.googleapis.com",
     ] : [],
-    local.create_lb ? ["certificatemanager.googleapis.com", "compute.googleapis.com"] : [],
+    length(local.domains) > 0 ? ["compute.googleapis.com"] : [],
+    local.create_lb ? ["certificatemanager.googleapis.com"] : [],
     local.use_kms ? ["cloudkms.googleapis.com"] : [],
     local.use_vertex ? ["aiplatform.googleapis.com"] : []
   ) : []
@@ -37,7 +38,13 @@ locals {
     for name, config in { agent = var.agent, brms = var.brms } : name => config.domain
     if try(config.domain, null) != null
   }
-  create_lb = length(local.domains) > 0
+
+  # A shared Agent is served by the load balancer of another stack.
+  lb_domains = {
+    for name, domain in local.domains : name => domain
+    if !(name == "agent" && try(var.agent.shared_load_balancer, false))
+  }
+  create_lb = length(local.lb_domains) > 0
 
   ingress = {
     for name in ["agent", "brms"] : name => (
