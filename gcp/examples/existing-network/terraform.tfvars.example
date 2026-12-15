@@ -1,0 +1,5 @@
+project_id            = "my-project-id"
+region                = "europe-west1"
+license_key_secret_id = "projects/my-project-id/secrets/gorules-license-key"
+network_id            = "projects/my-project-id/global/networks/my-network"
+subnetwork_id         = "projects/my-project-id/regions/europe-west1/subnetworks/my-subnet"

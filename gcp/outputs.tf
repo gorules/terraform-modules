@@ -39,13 +39,13 @@ output "kms_key_id" {
 }
 
 output "network_id" {
-  description = "VPC network created for BRMS."
-  value       = one(google_compute_network.main[*].id)
+  description = "VPC network BRMS uses."
+  value       = local.create_brms ? local.network_id : null
 }
 
 output "subnetwork_id" {
   description = "Subnet BRMS sends private traffic through."
-  value       = one(google_compute_subnetwork.main[*].id)
+  value       = local.create_brms ? local.subnetwork_id : null
 }
 
 output "load_balancer_ip" {

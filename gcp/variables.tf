@@ -53,12 +53,29 @@ variable "notification_channels" {
 }
 
 variable "network" {
-  description = "Network settings. The network is only created with BRMS."
+  description = "Network settings. The network is only created with BRMS. Set network_id and subnetwork_id to use an existing network."
   type = object({
-    internal = optional(bool, false)
-    cidr     = optional(string, "10.0.0.0/24")
+    internal      = optional(bool, false)
+    cidr          = optional(string, "10.0.0.0/24")
+    network_id    = optional(string)
+    subnetwork_id = optional(string)
   })
   default = {}
+
+  validation {
+    condition     = (var.network.network_id == null) == (var.network.subnetwork_id == null)
+    error_message = "network.network_id and network.subnetwork_id must be set together."
+  }
+
+  validation {
+    condition     = var.network.network_id == null || can(regex("^projects/${var.project_id}/global/networks/[^/]+$", var.network.network_id))
+    error_message = "network.network_id must be a network in the project: projects/<project_id>/global/networks/<name>."
+  }
+
+  validation {
+    condition     = var.network.subnetwork_id == null || can(regex("^projects/${var.project_id}/regions/${var.region}/subnetworks/[^/]+$", var.network.subnetwork_id))
+    error_message = "network.subnetwork_id must be a subnet in the project and region: projects/<project_id>/regions/<region>/subnetworks/<name>."
+  }
 
   validation {
     condition     = can(cidrhost(var.network.cidr, 0)) && tonumber(split("/", var.network.cidr)[1]) <= 26
@@ -74,8 +91,9 @@ variable "network" {
 variable "storage" {
   description = "Rules bucket. Set bucket_name to use an existing bucket."
   type = object({
-    versioning  = optional(bool, true)
-    bucket_name = optional(string)
+    versioning    = optional(bool, true)
+    bucket_name   = optional(string)
+    force_destroy = optional(bool, false)
   })
   default = {}
 }
