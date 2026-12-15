@@ -52,7 +52,7 @@ resource "google_sql_database_instance" "main" {
         allowed_consumer_projects = [var.project_id]
 
         psc_auto_connections {
-          consumer_network = google_compute_network.main[0].id
+          consumer_network = local.network_id
         }
       }
     }

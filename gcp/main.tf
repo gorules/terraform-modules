@@ -151,7 +151,7 @@ module "brms" {
   max_instances         = var.brms.max_instances
   cpu_target            = var.brms.cpu_target
   ingress               = local.ingress["brms"]
-  subnetwork            = google_compute_subnetwork.main[0].id
+  subnetwork            = local.subnetwork_id
   notification_channels = var.notification_channels
 
   env = concat(

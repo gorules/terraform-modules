@@ -35,7 +35,7 @@ flowchart TB
 ```
 
 - BRMS and the Agent are Cloud Run services. Each gets an HTTPS address under `run.app`, so BRMS works without a custom domain.
-- The database has no public IP. BRMS reaches it over TLS through a Private Service Connect endpoint in a VPC network that the module creates.
+- The database has no public IP. BRMS reaches it over TLS through a Private Service Connect endpoint in a VPC network. The module creates the network unless you pass an existing one.
 - The services run as their own service accounts. BRMS writes to the bucket and the Agent reads it, both without keys.
 - The cookie secret, the master key and the database password are generated at apply time and stored in Secret Manager. They are not written to the Terraform state.
 - An Agent without BRMS needs no network and no database.
@@ -46,6 +46,8 @@ flowchart TB
 | ------- | ---------- | ------- |
 | Full stack | BRMS + Agent + Cloud SQL + bucket | [full-stack](examples/full-stack) |
 | Agent only | Agent + bucket | [agent-only](examples/agent-only) |
+| Existing network | Full stack in a VPC network you already have | [existing-network](examples/existing-network) |
+| Multi-environment | One BRMS that publishes to Agents in other projects | [multi-environment](examples/multi-environment) |
 
 ## Requirements
 
@@ -96,7 +98,7 @@ module "gorules" {
 
 The `brms_url` and `agent_url` outputs are the HTTPS addresses.
 
-To remove everything, first apply with `database.deletion_protection = false`, then run `terraform destroy`. With BRMS the destroy can stop at the subnet, because Cloud Run keeps addresses in it for 1 to 2 hours after the service is gone. Only the network and subnet are left at that point. Run `terraform destroy` again later.
+To remove everything, first apply with `database.deletion_protection = false` and `storage.force_destroy = true`, then run `terraform destroy`. With BRMS the destroy can stop at the subnet, because Cloud Run keeps addresses in it for 1 to 2 hours after the service is gone. Only the network and subnet are left at that point. Run `terraform destroy` again later.
 
 ## Variables
 
@@ -110,9 +112,11 @@ To remove everything, first apply with `database.deletion_protection = false`, t
 | `enable_apis` | `true` | Enables the Google Cloud APIs the module needs. They stay enabled after a destroy. |
 | `notification_channels` | `[]` | Cloud Monitoring notification channels that get alert notifications. See [Alerts](#alerts). |
 | `network.internal` | `false` | Makes BRMS and the Agent reachable only from inside the project's networks. See [Internal services](#internal-services). |
-| `network.cidr` | `10.0.0.0/24` | Range of the subnet BRMS uses to reach the database, `/26` or larger. |
+| `network.cidr` | `10.0.0.0/24` | Range of the subnet the module creates for BRMS to reach the database, `/26` or larger. |
+| `network.network_id`, `network.subnetwork_id` | none | Existing network and subnet instead of new ones. See [Existing network](#existing-network). |
 | `storage.versioning` | `true` | Keeps previous versions of overwritten objects. |
 | `storage.bucket_name` | none | Existing bucket instead of a new one. See [Existing bucket](#existing-bucket). |
+| `storage.force_destroy` | `false` | Lets a destroy delete the bucket together with the rules in it. |
 | `database` | `{}` | PostgreSQL settings for BRMS, see below. |
 | `brms` | `null` | BRMS settings, see below. Omit to skip BRMS. |
 | `agent` | `null` | Agent settings, see below. Omit to skip the Agent. |
@@ -156,7 +160,8 @@ Raising `password_version` generates a new password, stores it as a new secret v
 
 With `auth = "iam"` BRMS logs in as its service account with short-lived tokens. No database password is created. This needs BRMS 2.2.24 or later.
 
-Choose `auth` when the stack is created. On an existing database the tables belong to the previous user, so BRMS does not start after a switch.
+> [!CAUTION]
+> **Choose `auth` when the stack is created.** After a switch BRMS does not start, because the tables belong to the previous database user. A switch to `iam` also deletes the database password secret.
 
 ## Internal services
 
@@ -186,6 +191,29 @@ After the apply, add an A record for the domain that points at the `load_balance
 To use your own certificate, upload it to Certificate Manager in the `global` location and set `certificate_id` to `projects/<project>/locations/global/certificates/<name>`.
 
 `allowed_cidr_blocks` limits a domain to the listed client ranges with a Cloud Armor policy. Other clients get a 403. Google's documentation requires the load balancer to be reachable from the internet to issue and renew a managed certificate, so use `certificate_id` with a restricted list.
+
+## Existing network
+
+```hcl
+network = {
+  network_id    = "projects/my-project-id/global/networks/corp"
+  subnetwork_id = "projects/my-project-id/regions/europe-west1/subnetworks/apps"
+}
+```
+
+BRMS can use a network you already have. The network and the subnet must be in the same project as the stack. The subnet must be in `region` and `/26` or larger. `network.cidr` is not used.
+
+Terraform must know both IDs at plan time. For a network created in the same configuration, build them from its `name`. Its `id` is not known until apply.
+
+Cloud SQL puts the database endpoint in the network through a service connection policy. A network takes one policy per region for Cloud SQL, so the module does not add one to an existing network. Create it if the network has none:
+
+```bash
+gcloud network-connectivity service-connection-policies create cloud-sql \
+  --project my-project-id --region europe-west1 \
+  --network corp --service-class google-cloud-sql --subnets apps
+```
+
+The endpoint gets an address from the subnets of the policy. If firewall rules limit egress in the network, allow the BRMS subnet to reach it on port 5432.
 
 ## Existing bucket
 
@@ -266,6 +294,8 @@ BRMS and the Agent get four alert policies each, named after the service, e.g. `
 
 BRMS publishes releases to the bucket and the Agent loads them from there. In BRMS, add an environment deployment of type Google Cloud Storage. Turn IAM on and set the bucket to the `bucket_name` output.
 
+BRMS can also publish to buckets of Agents in other projects. See the [multi-environment](examples/multi-environment) example.
+
 To password-protect releases, set the same `RELEASE_ZIP_PASSWORD` in `brms.secrets` and `agent.secrets`. BRMS encrypts the release zips with it and the Agent decrypts them.
 
 ## Container images
@@ -293,5 +323,5 @@ image = "europe-west1-docker.pkg.dev/my-project-id/gorules/gorules/brms:latest"
 | `bucket_name` | Bucket that holds the published rules. |
 | `database_instance_name`, `database_host` | Cloud SQL instance and its private DNS name. |
 | `kms_key_id` | Cloud KMS key, with `gcp-kms`. |
-| `network_id`, `subnetwork_id` | Network created for BRMS. |
+| `network_id`, `subnetwork_id` | Network and subnet BRMS uses. |
 | `load_balancer_ip` | Address to point custom domains at. |
