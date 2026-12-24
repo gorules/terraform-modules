@@ -1,0 +1,6 @@
+# oci_profile             = "DEFAULT"
+brms_domain               = "brms.example.com"
+brms_certificate_file     = "brms.crt"
+brms_private_key_file     = "brms.key"
+brms_allowed_cidr_blocks  = ["203.0.113.0/24"]
+agent_allowed_cidr_blocks = ["203.0.113.0/24"]

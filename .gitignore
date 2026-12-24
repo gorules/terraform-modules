@@ -7,6 +7,10 @@
 !*.tfvars.example
 .terraform.lock.hcl
 
+# Certificates
+*.key
+*.crt
+
 # Lambda build artifacts (exclude pre-built layers)
 *.zip
 !aws/modules/database/layers/psycopg_layer.zip
