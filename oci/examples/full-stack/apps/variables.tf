@@ -37,7 +37,7 @@ variable "secrets" {
 }
 
 variable "secrets_revision" {
-  description = "Raise it after changing a value in secrets."
+  description = "Raise it after adding or changing a value in secrets."
   type        = number
   default     = 1
 }

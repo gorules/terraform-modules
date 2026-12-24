@@ -72,6 +72,7 @@ module "gorules" {
   platform = data.terraform_remote_state.infrastructure.outputs.platform
 
   brms = {
+    image               = "docker.io/gorules/brms:2.3.2-nonroot"
     min_count           = 2
     max_count           = 4
     domain              = var.brms_domain
@@ -80,6 +81,7 @@ module "gorules" {
   }
 
   agent = {
+    image               = "docker.io/gorules/agent:2.0.4"
     min_count           = 2
     max_count           = 10
     allowed_cidr_blocks = var.agent_allowed_cidr_blocks

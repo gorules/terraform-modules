@@ -53,6 +53,15 @@ The module is applied in two steps, because the cluster has to exist before anyt
 
 Day to day changes such as a new image, more replicas or another client range only need the second step. The [full-stack](examples/full-stack) example has both.
 
+## Deployment patterns
+
+| Pattern | Components | See |
+| ------- | ---------- | --- |
+| Full stack | BRMS + Agent + PostgreSQL + bucket | [full-stack](examples/full-stack) |
+| Agent only | Agent + bucket | [Agent only](#agent-only) |
+| Internal | Full stack on private addresses | [Internal deployment](#internal-deployment) |
+| Existing network | Full stack in a VCN you already have | [Existing network](#existing-network) |
+
 ## Requirements
 
 | Name | Version |
@@ -194,7 +203,7 @@ Set `database = null` for an Agent without BRMS.
 
 | Name | Default | Description |
 | ---- | ------- | ----------- |
-| `version` | `17` | Major version, `14` to `18`. A higher version upgrades the database in place. |
+| `version` | `17` | Major version, `14` to `18`. A higher version upgrades the database in place. See [Upgrades](#upgrades). |
 | `shape` | `VM.Standard.E5.Flex` | |
 | `ocpus`, `memory` | `1`, `16` | Per node, memory in GB. |
 | `instance_count` | `1` | 2 or more for high availability. Set it when you create the stack. The module cannot raise it later. |
@@ -239,7 +248,7 @@ Set `database = null` for an Agent without BRMS.
 | `platform` | required | The `platform` output of the infrastructure step. |
 | `brms`, `agent` | `null` | Omit to skip. |
 | `secrets` | required | See [Secrets](#secrets). |
-| `secrets_revision` | `1` | Raise it after changing a value in `secrets`. |
+| `secrets_revision` | `1` | Raise it after adding or changing a value in `secrets`. |
 
 ### `brms` and `agent`
 
@@ -265,7 +274,7 @@ Set `database = null` for an Agent without BRMS.
 | `helm_values` | none | BRMS only. See [More BRMS settings](#more-brms-settings). |
 | `ai` | none | BRMS only. See [AI assistant](#ai-assistant). |
 
-The pods scale between `min_count` and `max_count`, the nodes do not. Raise `cluster.node_count` when pods stay pending.
+The pods scale between `min_count` and `max_count`, the nodes do not. Pods of the same app prefer different nodes. Raise `cluster.node_count` when pods stay pending.
 
 ## HTTPS
 
@@ -301,7 +310,7 @@ You can change `certificate_id` or `certificate` and switch between them. The lo
 
 ### Ports and errors
 
-If a new certificate does not show up, the reason is in the events of the load balancer: `kubectl describe service -n gorules gorules-brms-lb`. Until it is solved, the old certificate stays in place.
+If a new certificate does not show up, the reason is in the events of the load balancer: `kubectl describe service -n gorules gorules-brms-lb`. See [Cluster access](#cluster-access). Until it is solved, the old certificate stays in place.
 
 Only port 443 is open. A request to `http://` gets no redirect. Between the load balancer and the pods the traffic is plain HTTP inside your VCN.
 
@@ -336,7 +345,7 @@ Without `dns_zone_id`, point the record at the address in the `load_balancer_ips
 | `master_key` | Required with `brms_secrets_provider = "env"`. |
 | `brms`, `agent` | More secret values, see below. |
 
-A changed value is only written when you raise `secrets_revision`. This also restarts the pods. A new certificate does not need it, a corrected private key for the same certificate does.
+A new or changed value is only written when you raise `secrets_revision`. This also restarts the pods. If you forget it, the app runs without the new value and Terraform shows no error. A new certificate does not need it, a corrected private key for the same certificate does.
 
 `secrets.brms` takes keys of the BRMS chart, for example `smtp-password` or `sso-oauth2-client-secret`. `secrets.agent` takes environment variables, for example `RELEASE_ZIP_PASSWORD`.
 
@@ -391,7 +400,7 @@ brms = {
 }
 ```
 
-Put the password in `secrets.brms["smtp-password"]`. Secret values in `helm_values` are ignored and end up in the state.
+Put the password in `secrets.brms["smtp-password"]`. On a running stack, also raise `secrets_revision`. Secret values in `helm_values` are ignored and end up in the state.
 
 Environment variables that the chart has no value for go in `helm_values.brms.extraEnv`, as a list of `{ name, value }`.
 
@@ -409,6 +418,8 @@ brms = {
 }
 ```
 
+Put the API key in `secrets.ai_api_key`. On a running stack, also raise `secrets_revision`.
+
 | Name | Default | Description |
 | ---- | ------- | ----------- |
 | `provider` | required | `openai`, `anthropic`, `google` or `azure-openai`. |
@@ -418,6 +429,23 @@ brms = {
 | `thinking_level` | `medium` | `high` or `medium`. |
 | `context_window` | none | Overrides the context window size. |
 | `azure_resource_name` | none | Required for `azure-openai`. |
+
+## Agent only
+
+```hcl
+# infrastructure
+database = null
+
+# apps
+agent = {
+  max_count           = 10
+  allowed_cidr_blocks = ["203.0.113.0/24"]
+}
+```
+
+This creates no database and no vault. Leave out `brms` in the apps step. `secrets` then only needs the storage key.
+
+In a copy of the example, also remove the BRMS variables and the `merge` around `secrets`.
 
 ## Internal deployment
 
@@ -435,7 +463,7 @@ Only the NAT gateway has a public address, for outbound traffic. The apps step h
 
 An OCI Bastion works too, in a subnet of its own. Give that subnet a security list with an egress rule to the Kubernetes API on port 6443. The subnets of the module have no such rule, so a bastion in them cannot connect.
 
-For VPN or FastConnect, attach your dynamic routing gateway to the VCN after the first apply. Then add your networks to `vcn.routes` with the OCID of the gateway. Routes added by hand are removed by the next apply.
+For VPN or FastConnect, attach your dynamic routing gateway to the VCN after the first apply. The VCN is in the `vcn_id` output. Then add your networks to `vcn.routes` with the OCID of the gateway. Routes added by hand are removed by the next apply.
 
 ## Existing network
 
@@ -469,11 +497,13 @@ BRMS can call any address the private subnet has a route to, because its users c
 
 The Kubernetes version and node image are picked when the stack is created and stay as they are. To upgrade, set `cluster.kubernetes_version` and apply. Move one minor version at a time. Once set, keep it set.
 
-Terraform upgrades the cluster, then replaces the nodes one by one. This takes about 5 minutes per node.
+Terraform upgrades the cluster, then replaces the nodes one by one. Allow about 10 minutes for the cluster and 6 minutes for each node.
 
-A change to the node shape, CPU, memory or image replaces the nodes the same way. `node_count` and `tags` do not. An app with `min_count = 1` is briefly down while its node is replaced. With 2 or more, single requests can still fail while a pod stops.
+A change to the node shape, CPU, memory or image replaces the nodes the same way. `node_count` and `tags` do not. An app with `min_count = 1` is briefly down while its node is replaced. With 2 or more it stays up, but some requests can time out while a pod stops.
 
 To get security updates for the nodes between upgrades, set `cluster.node_image_id` to a newer OKE image for the same Kubernetes version. The next Kubernetes upgrade needs a matching image or no `node_image_id`.
+
+A higher `database.version` takes about 25 minutes. For about 15 of them the database is read only and BRMS cannot save changes. The Agent keeps working.
 
 ## Alarms
 
@@ -484,7 +514,7 @@ To get security updates for the nodes between upgrades, set `cluster.node_image_
 | `brms-lb-5xx`, `agent-lb-5xx` | More than 10 responses per minute are 5xx for 2 minutes. |
 | `brms-unhealthy-backends`, `agent-unhealthy-backends` | The load balancer can't reach a node for 2 minutes. |
 
-Without `alarm_topic_id` the module creates a topic. Subscribe to it to get notified.
+Without `alarm_topic_id` the module creates a topic. Subscribe to it to get notified. Its OCID is in the `alarm_topic_id` output.
 
 ## Logs
 
@@ -507,14 +537,56 @@ The nodes can write to this log group and not read from it. `retention_days` goe
 
 New lines arrive every 3 minutes. The first logs of a new node can take half an hour. Lines written before that are included. The log group belongs to the stack. `terraform destroy` deletes it with all logs.
 
-To read the logs on the nodes:
+To read the logs on the nodes, use `kubectl`:
 
 ```bash
-oci ce cluster create-kubeconfig --cluster-id <cluster OCID> --kube-endpoint PUBLIC_ENDPOINT
 kubectl logs -n gorules deployment/brms-gorules-brms
 ```
 
+## Cluster access
+
+You only need `kubectl` to look into a problem. Get access with the OCI CLI:
+
+```bash
+oci ce cluster create-kubeconfig --cluster-id <cluster OCID> --kube-endpoint PUBLIC_ENDPOINT
+kubectl get pods -n gorules
+```
+
 The cluster OCID is in the `cluster` output. With `api_internal = true` use `PRIVATE_ENDPOINT`.
+
+## State
+
+The example keeps the state in local files. To share it, create a private bucket with versioning and add a backend to both folders. Use a different `key` in each:
+
+```hcl
+terraform {
+  backend "oci" {
+    bucket    = "my-terraform-state"
+    namespace = "my-namespace"
+    region    = "eu-frankfurt-1"
+    key       = "gorules/infrastructure.tfstate"
+  }
+}
+```
+
+Then point `terraform_remote_state` in `apps/main.tf` at the state of the infrastructure step:
+
+```hcl
+data "terraform_remote_state" "infrastructure" {
+  backend = "oci"
+
+  config = {
+    bucket    = "my-terraform-state"
+    namespace = "my-namespace"
+    region    = "eu-frankfurt-1"
+    key       = "gorules/infrastructure.tfstate"
+  }
+}
+```
+
+Add `config_file_profile` to both blocks when your profile is not `DEFAULT`.
+
+The state of the apps step holds the cookie secret and the hash secret of BRMS. Limit who can read the bucket.
 
 ## Removing the stack
 
@@ -537,5 +609,7 @@ What stays behind:
 | Infrastructure | `platform` | Input for the apps step. |
 | Infrastructure | `cluster` | Settings for the kubernetes and helm providers. |
 | Infrastructure | `bucket_name`, `storage_endpoint` | For the deployment target in BRMS. |
+| Infrastructure | `vcn_id` | VCN of the stack. |
+| Infrastructure | `alarm_topic_id` | Topic that gets the alarms. |
 | Apps | `brms_url`, `agent_url` | Addresses. |
 | Apps | `load_balancer_ips` | Addresses to point the DNS records at. |

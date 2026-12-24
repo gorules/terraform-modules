@@ -4,6 +4,7 @@ locals {
   brms_values = var.brms == null ? null : {
     serviceAccountName = var.platform.brms.service_account
     podAnnotations     = { "gorules.io/secrets-revision" = tostring(var.secrets_revision) }
+    affinity           = local.affinity["brms"]
     podSecurityContext = local.pod_security_context
     securityContext = {
       allowPrivilegeEscalation = false
@@ -82,6 +83,24 @@ resource "kubernetes_service_account_v1" "brms" {
   metadata {
     name      = var.platform.brms.service_account
     namespace = local.namespace
+  }
+}
+
+# The Agent chart brings its own.
+resource "kubernetes_pod_disruption_budget_v1" "brms" {
+  count = var.brms != null ? 1 : 0
+
+  metadata {
+    name      = "gorules-brms"
+    namespace = local.namespace
+  }
+
+  spec {
+    max_unavailable = "1"
+
+    selector {
+      match_labels = local.selectors["brms"]
+    }
   }
 }
 

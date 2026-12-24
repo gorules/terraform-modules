@@ -289,7 +289,7 @@ variable "secrets" {
 }
 
 variable "secrets_revision" {
-  description = "Raise it after changing a value in secrets. It writes the new values and restarts the pods."
+  description = "Raise it after adding or changing a value in secrets. It writes the values and restarts the pods."
   type        = number
   default     = 1
 }

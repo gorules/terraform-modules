@@ -30,7 +30,7 @@ terraform init
 terraform apply
 ```
 
-`apps` reads the outputs of `infrastructure` from its local state file. If you keep the state in a remote backend, change `terraform_remote_state` in `apps/main.tf`.
+`apps` reads the outputs of `infrastructure` from its local state file. For a remote backend, see [State](../../README.md#state).
 
 A new image or more replicas only need an apply in `apps`.
 

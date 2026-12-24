@@ -17,3 +17,13 @@ output "storage_endpoint" {
   description = "S3 compatible endpoint of Object Storage."
   value       = module.gorules.storage_endpoint
 }
+
+output "vcn_id" {
+  description = "OCID of the VCN."
+  value       = module.gorules.vcn_id
+}
+
+output "alarm_topic_id" {
+  description = "OCID of the topic that gets the alarms."
+  value       = module.gorules.alarm_topic_id
+}

@@ -13,6 +13,8 @@ resource "helm_release" "agent" {
     image          = local.images["agent"]
     podAnnotations = { "gorules.io/secrets-revision" = tostring(var.secrets_revision) }
 
+    affinity = local.affinity["agent"]
+
     provider = {
       type           = "S3"
       bucket         = var.platform.bucket_name

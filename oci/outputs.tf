@@ -51,3 +51,13 @@ output "storage_endpoint" {
   description = "S3 compatible endpoint of Object Storage, for the deployment target in BRMS."
   value       = "https://${data.oci_objectstorage_namespace.main.namespace}.compat.objectstorage.${var.region}.oci.customer-oci.com"
 }
+
+output "vcn_id" {
+  description = "OCID of the VCN."
+  value       = local.vcn_id
+}
+
+output "alarm_topic_id" {
+  description = "OCID of the topic that gets the alarms."
+  value       = local.alarm_topic_id
+}

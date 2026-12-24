@@ -7,6 +7,21 @@ locals {
     agent = { "app.kubernetes.io/name" = "gorules-agent", "app.kubernetes.io/instance" = "agent" }
   }
 
+  # Pods of one app prefer different nodes, so that replacing a node does not stop all of them.
+  affinity = {
+    for name, labels in local.selectors : name => {
+      podAntiAffinity = {
+        preferredDuringSchedulingIgnoredDuringExecution = [{
+          weight = 100
+          podAffinityTerm = {
+            topologyKey   = "kubernetes.io/hostname"
+            labelSelector = { matchLabels = labels }
+          }
+        }]
+      }
+    }
+  }
+
   # Splits at the last colon, so registries with a port and image digests work.
   images = {
     for name, app in { brms = var.brms, agent = var.agent } : name => regex("^(?P<repository>.+):(?P<tag>[^/:]+)$", app.image)
