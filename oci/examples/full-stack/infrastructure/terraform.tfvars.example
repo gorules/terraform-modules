@@ -1,0 +1,6 @@
+compartment_id          = "ocid1.compartment.oc1..example"
+region                  = "eu-frankfurt-1"
+# home_region           = "eu-frankfurt-1"
+# oci_profile           = "DEFAULT"
+api_allowed_cidr_blocks = ["203.0.113.10/32"]
+storage_access_group_id = "ocid1.group.oc1..example"

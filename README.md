@@ -8,6 +8,7 @@ Terraform modules for deploying [GoRules](https://gorules.io) on cloud infrastru
 |-------|------|-------------|
 | AWS | [aws/](aws/) | ECS Fargate deployment with Aurora Serverless v2, S3, ALB |
 | Google Cloud | [gcp/](gcp/) | Cloud Run deployment with Cloud SQL for PostgreSQL, Cloud Storage (alpha) |
+| Oracle Cloud | [oci/](oci/) | OKE deployment with PostgreSQL, Object Storage, Vault (alpha) |
 
 ## What is GoRules?
 
@@ -18,7 +19,7 @@ GoRules is a Business Rules Management System (BRMS) for managing and executing 
 
 ## Getting Started
 
-See the [AWS module documentation](aws/) or the [Google Cloud module documentation](gcp/) for usage instructions and examples.
+See the documentation of the [AWS](aws/), [Google Cloud](gcp/) or [Oracle Cloud](oci/) module for usage instructions and examples.
 
 ## Documentation
 
