@@ -159,7 +159,7 @@ Copy the two folders of the example and change the `source` lines. The infrastru
 
 ```hcl
 module "gorules" {
-  source = "git::https://github.com/gorules/terraform-modules.git//oci?ref=<tag>"
+  source = "git::https://github.com/gorules/terraform-modules.git//oci?ref=<commit>"
 
   providers = {
     oci      = oci
