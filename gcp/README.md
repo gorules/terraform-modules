@@ -79,7 +79,7 @@ provider "google" {
 }
 
 module "gorules" {
-  source = "git::https://github.com/gorules/terraform-modules.git//gcp?ref=<tag>"
+  source = "git::https://github.com/gorules/terraform-modules.git//gcp?ref=<commit>"
 
   project_id   = "my-project-id"
   region       = "europe-west1"
